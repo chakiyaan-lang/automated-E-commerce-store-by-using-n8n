@@ -1,0 +1,1127 @@
+{
+  "name": "E-commerce Order Automation - Safe Starter (Shopify + n8n + Google Sheets)",
+  "nodes": [
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "topic": "orders/create"
+      },
+      "id": "2c819cc7-b8a8-46d0-b99b-6fa72f90fb62",
+      "name": "Shopify New Order",
+      "type": "n8n-nodes-base.shopifyTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        96
+      ],
+      "webhookId": "6a1f7131-c29a-4fb5-b866-43bbc23615c2"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "order_id",
+              "value": "={{ String($json.id) }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "order_number",
+              "value": "={{ $json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "customer_email",
+              "value": "={{ $json.email || $json.customer?.email || \"\" }}",
+              "type": "string"
+            },
+            {
+              "id": "f4",
+              "name": "customer_name",
+              "value": "={{ (($json.customer?.first_name || \"\") + \" \" + ($json.customer?.last_name || \"\")).trim() }}",
+              "type": "string"
+            },
+            {
+              "id": "f5",
+              "name": "financial_status",
+              "value": "={{ $json.financial_status }}",
+              "type": "string"
+            },
+            {
+              "id": "f6",
+              "name": "total_price",
+              "value": "={{ Number($json.total_price) }}",
+              "type": "number"
+            },
+            {
+              "id": "f7",
+              "name": "currency",
+              "value": "={{ $json.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "f8",
+              "name": "line_items",
+              "value": "={{ $json.line_items.map(i => ({ variant_id: i.variant_id, product_id: i.product_id, sku: i.sku, title: i.title, quantity: i.quantity, price: i.price })) }}",
+              "type": "array"
+            },
+            {
+              "id": "f9",
+              "name": "shipping_address",
+              "value": "={{ $json.shipping_address || {} }}",
+              "type": "object"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7ce967e7-7e44-49b4-bc0d-8bd877c1920a",
+      "name": "Format Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        272,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select your own Google Sheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select your own worksheet"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "Order ID",
+              "lookupValue": "={{ $('Format Data').first().json.order_id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "956f3cca-10ff-438b-b337-0ece0b80224e",
+      "name": "Check Existing Order",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        560,
+        320
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json['Order ID'] }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "539637d9-613e-4b05-8798-f144d600c1d5",
+      "name": "Is New Order?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        944,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this new e-commerce order and identify potential issues.\n\nOrder:\n{{ JSON.stringify({ order_number: $('Format Data').first().json.order_number, customer_email: $('Format Data').first().json.customer_email, customer_name: $('Format Data').first().json.customer_name, total_price: $('Format Data').first().json.total_price, currency: $('Format Data').first().json.currency, financial_status: $('Format Data').first().json.financial_status, items: $('Format Data').first().json.line_items, shipping_address: $('Format Data').first().json.shipping_address }) }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "You are an order-risk analyst for an online store. Review the order for potential issues: suspicious quantities, mismatched or incomplete shipping address, unusually high value, disposable or malformed email. You are ADVISORY ONLY. You never approve or verify payments, never issue or recommend issuing refunds, and never change orders - payment status and stock are verified by other deterministic steps. Respond only in the required JSON format: risk_level (low, medium or high), issues (array of short strings, empty if none), summary, and recommended_action (proceed or manual_review)."
+        }
+      },
+      "id": "36a44bd8-9de7-48e1-88c8-d1760797359f",
+      "name": "Order Analysis Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        864,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "bd18e99a-cc0e-40c9-81ec-840ba07e3f7f",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        800,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"risk_level\":\"low\",\"issues\":[\"example issue\"],\"summary\":\"One or two sentence assessment\",\"recommended_action\":\"proceed\"}"
+      },
+      "id": "41cb1164-80cf-4507-ab80-2755af64639d",
+      "name": "Order Analysis Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1056,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "accessToken",
+        "operation": "get",
+        "orderId": "={{ $('Format Data').first().json.order_id }}",
+        "options": {
+          "fields": "id,financial_status,cancelled_at"
+        }
+      },
+      "id": "403c2aa0-89a2-4544-98f1-2e48cf9c1c48",
+      "name": "Verify Payment In Shopify",
+      "type": "n8n-nodes-base.shopify",
+      "typeVersion": 1,
+      "position": [
+        1216,
+        432
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "p1",
+              "name": "order_id",
+              "value": "={{ $('Format Data').first().json.order_id }}",
+              "type": "string"
+            },
+            {
+              "id": "p2",
+              "name": "order_number",
+              "value": "={{ $('Format Data').first().json.order_number }}",
+              "type": "string"
+            },
+            {
+              "id": "p3",
+              "name": "customer_email",
+              "value": "={{ $('Format Data').first().json.customer_email }}",
+              "type": "string"
+            },
+            {
+              "id": "p4",
+              "name": "customer_name",
+              "value": "={{ $('Format Data').first().json.customer_name }}",
+              "type": "string"
+            },
+            {
+              "id": "p5",
+              "name": "total_price",
+              "value": "={{ $('Format Data').first().json.total_price }}",
+              "type": "number"
+            },
+            {
+              "id": "p6",
+              "name": "currency",
+              "value": "={{ $('Format Data').first().json.currency }}",
+              "type": "string"
+            },
+            {
+              "id": "p7",
+              "name": "line_items",
+              "value": "={{ $('Format Data').first().json.line_items }}",
+              "type": "array"
+            },
+            {
+              "id": "p8",
+              "name": "shipping_address",
+              "value": "={{ $('Format Data').first().json.shipping_address }}",
+              "type": "object"
+            },
+            {
+              "id": "p11",
+              "name": "payment_status",
+              "value": "={{ $json.financial_status }}",
+              "type": "string"
+            },
+            {
+              "id": "p12",
+              "name": "payment_confirmed",
+              "value": "={{ $json.financial_status === \"paid\" && !$json.cancelled_at }}",
+              "type": "boolean"
+            },
+            {
+              "id": "p13",
+              "name": "ai_risk_level",
+              "value": "={{ $('Order Analysis Agent').first().json.output.risk_level }}",
+              "type": "string"
+            },
+            {
+              "id": "p14",
+              "name": "ai_summary",
+              "value": "={{ $('Order Analysis Agent').first().json.output.summary }}",
+              "type": "string"
+            },
+            {
+              "id": "p15",
+              "name": "ai_issues",
+              "value": "={{ $('Order Analysis Agent').first().json.output.issues }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7e2b705c-5086-45ab-bbe7-5c496c60ef63",
+      "name": "Payment Verification",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1392,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const order = $('Format Data').first().json;\nconst payment = $input.first().json;\nconst ai = $('Order Analysis Agent').first().json.output || {};\nconst items = Array.isArray(order.line_items) ? order.line_items : [];\nconst timestamp = new Date().toISOString();\nconst paymentStatus = payment.payment_status || payment.financial_status || order.financial_status || 'unknown';\nconst paymentConfirmed = payment.payment_confirmed === true;\nconst risk = ['low','medium','high'].includes(ai.risk_level) ? ai.risk_level : 'high';\nconst rows = items.map(item => ({\n  order_id: String(order.order_id),\n  product_id: String(item.product_id ?? ''),\n  product_name: String(item.title ?? ''),\n  variant_id: String(item.variant_id ?? ''),\n  quantity: Number(item.quantity ?? 0),\n  payment_status: paymentStatus,\n  stock_status: 'NOT_CHECKED - live inventory lookup is not configured',\n  timestamp,\n}));\nconst reasons = [];\nif (!paymentConfirmed) reasons.push('Payment is not confirmed by Shopify (status: ' + paymentStatus + ')');\nif (risk === 'high') reasons.push('AI flagged high risk: ' + (ai.summary || 'No summary supplied'));\nif (!items.length) reasons.push('Order has no line items');\nif (items.length) reasons.push('Inventory was not checked; configure a live Shopify inventory lookup before fulfilment');\nreturn [{json:{\n  ...order,\n  payment_status: paymentStatus,\n  payment_confirmed: paymentConfirmed,\n  ai_risk_level: risk,\n  ai_summary: ai.summary || 'No AI summary supplied',\n  ai_issues: Array.isArray(ai.issues) ? ai.issues : [],\n  stock_ok: false,\n  stock_check_status: 'NOT_CHECKED - live Shopify inventory lookup is not configured',\n  inventory_updates: [],\n  rows,\n  review_reason: reasons.join(' | '),\n}}];"
+      },
+      "id": "b3fe8c54-e61c-4189-a093-249c39f8b9c2",
+      "name": "Evaluate Inventory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2064,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.payment_confirmed }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            },
+            {
+              "leftValue": "={{ $json.ai_risk_level }}",
+              "rightValue": "high",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "46edac4d-07e7-4331-96c5-daf2c8ee8cb9",
+      "name": "Payment & Risk Gate (Inventory Not Checked)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2288,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select your own Google Sheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select your own worksheet"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Order ID": "={{ $json.order_id }}",
+            "Product ID": "={{ $json.product_id }}",
+            "Product Name": "={{ $json.product_name }}",
+            "Variant ID": "={{ $json.variant_id }}",
+            "Quantity": "={{ $json.quantity }}",
+            "Payment Status": "={{ $json.payment_status }}",
+            "Inventory Status": "Processing",
+            "Processing Timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [
+            "Order ID",
+            "Variant ID"
+          ],
+          "schema": [
+            {
+              "id": "Order ID",
+              "displayName": "Order ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product ID",
+              "displayName": "Product ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product Name",
+              "displayName": "Product Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Variant ID",
+              "displayName": "Variant ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Quantity",
+              "displayName": "Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Payment Status",
+              "displayName": "Payment Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Inventory Status",
+              "displayName": "Inventory Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Processing Timestamp",
+              "displayName": "Processing Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "103d8d90-776c-4dc3-8195-81a1b144e7ee",
+      "name": "Claim Order In Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2672,
+        -112
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "r1",
+              "name": "rows",
+              "value": "={{ $('Evaluate Inventory').first().json.rows }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6b3401e4-c918-4003-a9b1-79dc7923194a",
+      "name": "Prepare Final Rows",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3648,
+        64
+      ],
+      "executeOnce": true,
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "rows",
+        "include": "selectedOtherFields",
+        "fieldsToInclude": "deduction_ok",
+        "options": {}
+      },
+      "id": "285568b3-b311-4918-8f52-f8ec4ecc0720",
+      "name": "Split Final Rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        3728,
+        -256
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select your own Google Sheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select your own worksheet"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Order ID": "={{ $json.order_id }}",
+            "Product ID": "={{ $json.product_id }}",
+            "Product Name": "={{ $json.product_name }}",
+            "Variant ID": "={{ $json.variant_id }}",
+            "Quantity": "={{ $json.quantity }}",
+            "Payment Status": "={{ $json.payment_status }}",
+            "Inventory Status": "={{ $json.stock_status }}",
+            "Processing Timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [
+            "Order ID",
+            "Variant ID"
+          ],
+          "schema": [
+            {
+              "id": "Order ID",
+              "displayName": "Order ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product ID",
+              "displayName": "Product ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product Name",
+              "displayName": "Product Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Variant ID",
+              "displayName": "Variant ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Quantity",
+              "displayName": "Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Payment Status",
+              "displayName": "Payment Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Inventory Status",
+              "displayName": "Inventory Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Processing Timestamp",
+              "displayName": "Processing Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "136a9c49-68c0-49ee-a554-6d619fc04bfe",
+      "name": "Log Payment-Risk Passed Order (Inventory Not Checked)",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        3952,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "<__PLACEHOLDER_VALUE__Courier API shipment-creation endpoint URL__>",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ reference: $('Evaluate Inventory').first().json.order_number, recipient: { name: $('Evaluate Inventory').first().json.customer_name, email: $('Evaluate Inventory').first().json.customer_email, address: $('Evaluate Inventory').first().json.shipping_address }, items: $('Evaluate Inventory').first().json.line_items.map(i => ({ sku: i.sku, title: i.title, quantity: i.quantity })) }) }}",
+        "options": {}
+      },
+      "id": "e2b6e231-ab00-4eaf-99e4-7a2b3878c000",
+      "name": "Create Shipping Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        4160,
+        208
+      ],
+      "executeOnce": true,
+      "onError": "continueErrorOutput",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "fromEmail": "<__PLACEHOLDER_VALUE__Store sender email address__>",
+        "toEmail": "={{ $('Evaluate Inventory').first().json.customer_email }}",
+        "subject": "=Order {{ $('Evaluate Inventory').first().json.order_number }} confirmed",
+        "html": "=<p>Hi {{ $('Evaluate Inventory').first().json.customer_name }},</p><p>Thank you for your order <b>{{ $('Evaluate Inventory').first().json.order_number }}</b>. Items: {{ $('Evaluate Inventory').first().json.line_items.map(i => i.quantity + ' x ' + i.title).join(', ') }}. Total: {{ $('Evaluate Inventory').first().json.total_price }} {{ $('Evaluate Inventory').first().json.currency }}.</p><p>Tracking number: <b>{{ $('Create Shipping Request').first().json.tracking_number }}</b><br>Track your parcel: {{ $('Create Shipping Request').first().json.tracking_url }}</p>",
+        "options": {}
+      },
+      "id": "fc6d0dbc-9046-491e-bd46-cfd32dbaddf1",
+      "name": "Send Customer Confirmation",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        4384,
+        208
+      ],
+      "executeOnce": true,
+      "webhookId": "c1517b3f-8b12-420b-aa88-e5de6b854535",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "fromEmail": "<__PLACEHOLDER_VALUE__Store sender email address__>",
+        "toEmail": "<__PLACEHOLDER_VALUE__Store administrator email address__>",
+        "subject": "=Order workflow API request failed: {{ $workflow.name }}",
+        "html": "=<p>An API request failed in workflow <b>{{ $workflow.name }}</b> (execution {{ $execution.id }}).</p><p>Details: {{ typeof $json.error === \"string\" ? $json.error : ($json.error && $json.error.message) || \"see execution\" }}</p><p>Check the Order Tracking sheet: rows left as \"Processing\" were claimed but may not be finished. Inventory is never deducted twice for a claimed order.</p>",
+        "options": {}
+      },
+      "id": "36167e12-51e1-4ae9-9dfc-0603164f1f7b",
+      "name": "Notify Admin Of API Failure",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        4208,
+        400
+      ],
+      "webhookId": "e74413dc-e01a-47c1-bf4f-dc02e63b74ab",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "fromEmail": "<__PLACEHOLDER_VALUE__Store sender email address__>",
+        "toEmail": "<__PLACEHOLDER_VALUE__Store administrator email address__>",
+        "subject": "=Manual review needed: order {{ $json.order_number }}",
+        "html": "=<p>Order <b>{{ $json.order_number }}</b> ({{ $json.total_price }} {{ $json.currency }}) was NOT auto-processed.</p><p><b>Reason:</b> {{ $json.review_reason }}</p><p><b>AI assessment ({{ $json.ai_risk_level }}):</b> {{ $json.ai_summary }}<br>Issues: {{ ($json.ai_issues || []).join(\", \") }}</p><p>No inventory was deducted and no shipment was created. Please review in Shopify and decide manually.</p>",
+        "options": {}
+      },
+      "id": "4984cfc5-1ed4-4636-92ff-3c94a1b50ac8",
+      "name": "Notify Admin For Review",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        1456,
+        320
+      ],
+      "webhookId": "9f1dbe49-5f2d-4ba4-bc57-e1b725301df4",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "rows",
+        "options": {}
+      },
+      "id": "6f7bd0f9-2682-4f61-981d-7e5f17558088",
+      "name": "Split Review Rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        2448,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select your own Google Sheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "list",
+          "value": "",
+          "cachedResultName": "Select your own worksheet"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Order ID": "={{ $json.order_id }}",
+            "Product ID": "={{ $json.product_id }}",
+            "Product Name": "={{ $json.product_name }}",
+            "Variant ID": "={{ $json.variant_id }}",
+            "Quantity": "={{ $json.quantity }}",
+            "Payment Status": "={{ $json.payment_status }}",
+            "Inventory Status": "={{ $json.stock_status }}",
+            "Processing Timestamp": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": [
+            "Order ID",
+            "Variant ID"
+          ],
+          "schema": [
+            {
+              "id": "Order ID",
+              "displayName": "Order ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product ID",
+              "displayName": "Product ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Product Name",
+              "displayName": "Product Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Variant ID",
+              "displayName": "Variant ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Quantity",
+              "displayName": "Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Payment Status",
+              "displayName": "Payment Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Inventory Status",
+              "displayName": "Inventory Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Processing Timestamp",
+              "displayName": "Processing Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {
+          "cellFormat": "RAW"
+        }
+      },
+      "id": "3dcdd73f-8f9f-41cb-8edc-94110980ea50",
+      "name": "Record Order For Review",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        2672,
+        416
+      ],
+      "disabled": true
+    },
+    {
+      "parameters": {},
+      "id": "20626ff7-aaa3-4afe-9d49-9efd9206d354",
+      "name": "Workflow Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        416
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "<__PLACEHOLDER_VALUE__Store sender email address__>",
+        "toEmail": "<__PLACEHOLDER_VALUE__Store administrator email address__>",
+        "subject": "=Order workflow failed: {{ $json.workflow.name }}",
+        "html": "=<p>Workflow <b>{{ $json.workflow.name }}</b> failed at node <b>{{ $json.execution.lastNodeExecuted }}</b>.</p><p>Error: {{ $json.execution.error.message }}</p><p>Execution: <a href=\"{{ $json.execution.url }}\">{{ $json.execution.id }}</a></p>",
+        "options": {}
+      },
+      "id": "3815fb6f-16d4-4871-9c2b-6f1051a2f04e",
+      "name": "Notify Admin Of Failure",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        272,
+        544
+      ],
+      "webhookId": "2159f4a5-7ac3-44f2-8a6a-29b7306fa96d",
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const order = $input.first().json;\nconst rows = Array.isArray(order.rows) ? order.rows : [];\nreturn rows.map(row => ({ json: { ...row, stock_status: 'NOT_CHECKED - live inventory lookup is not configured' } }));"
+      },
+      "id": "17da04c4-757c-4a0d-bebb-a901e5672b9d",
+      "name": "Prepare Tracking Rows (No Stock Deduction)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        32
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Shopify New Order": {
+      "main": [
+        [
+          {
+            "node": "Format Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Data": {
+      "main": [
+        [
+          {
+            "node": "Check Existing Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Existing Order": {
+      "main": [
+        [
+          {
+            "node": "Is New Order?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is New Order?": {
+      "main": [
+        [
+          {
+            "node": "Order Analysis Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Analysis Agent": {
+      "main": [
+        [
+          {
+            "node": "Verify Payment In Shopify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Order Analysis Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Order Analysis Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Order Analysis Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Payment In Shopify": {
+      "main": [
+        [
+          {
+            "node": "Payment Verification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Admin Of API Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payment Verification": {
+      "main": [
+        [
+          {
+            "node": "Evaluate Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Evaluate Inventory": {
+      "main": [
+        [
+          {
+            "node": "Payment & Risk Gate (Inventory Not Checked)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Payment & Risk Gate (Inventory Not Checked)": {
+      "main": [
+        [
+          {
+            "node": "Prepare Tracking Rows (No Stock Deduction)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Admin For Review",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split Review Rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Payment-Risk Passed Order (Inventory Not Checked)": {
+      "main": [
+        []
+      ]
+    },
+    "Create Shipping Request": {
+      "main": [
+        [
+          {
+            "node": "Send Customer Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Notify Admin Of API Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Review Rows": {
+      "main": [
+        [
+          {
+            "node": "Record Order For Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Notify Admin Of Failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Tracking Rows (No Stock Deduction)": {
+      "main": [
+        [
+          {
+            "node": "Log Payment-Risk Passed Order (Inventory Not Checked)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "saveExecutionProgress": true
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false,
+    "notes": "Safe starter only. Configure Shopify/OpenAI/Google credentials and Sheet columns before testing. This version verifies payment from Shopify and uses AI only for advisory risk review. It does NOT check or deduct inventory, create shipments, or send customer/admin emails. Orders passing payment+AI risk gate are only written to the tracking sheet with inventory marked NOT_CHECKED. Configure a real Shopify inventory lookup and manual approval/fulfilment process before enabling shipping."
+  },
+  "tags": []
+}
